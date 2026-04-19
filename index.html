@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>إدارة الأسماء</title>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+  <style>
+    :root{
+      --bg:#0b1220; --panel:#121b2e; --panel2:#18243b; --line:#273758;
+      --text:#eef4ff; --muted:#a8b6cc; --primary:#43a5ff; --primary2:#7a5cff;
+      --green:#18b56a; --red:#ff5d5d; --soft:#0f1728; --shadow:0 18px 50px rgba(0,0,0,.28);
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;font-family:Tahoma,Arial,sans-serif;color:var(--text);
+      background:
+        radial-gradient(circle at top right, rgba(122,92,255,.18), transparent 28%),
+        radial-gradient(circle at top left, rgba(67,165,255,.18), transparent 24%),
+        linear-gradient(180deg,#09101c,#0f1728 40%,#0b1220 100%);
+      min-height:100vh;
+    }
+    .wrap{max-width:1500px;margin:0 auto;padding:22px}
+    .top{
+      display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;
+      background:rgba(18,27,46,.88);backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.06);
+      border-radius:28px;padding:18px 20px;box-shadow:var(--shadow)
+    }
+    .brand{display:flex;align-items:center;gap:16px}
+    .brand img{width:74px;height:74px;background:#fff;border-radius:18px;padding:8px;object-fit:contain}
+    h1{margin:0;font-size:28px}
+    .sub{color:var(--muted);margin-top:6px;font-size:14px}
+    .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:16px}
+    .stat{
+      background:linear-gradient(180deg,rgba(24,36,59,.96),rgba(18,27,46,.96));
+      border:1px solid rgba(255,255,255,.06);border-radius:24px;padding:18px;box-shadow:var(--shadow)
+    }
+    .stat .l{color:var(--muted);font-size:13px}
+    .stat .v{font-size:32px;font-weight:800;margin-top:10px}
+    .controls{
+      display:grid;grid-template-columns:2.1fr 1fr 1fr 1fr 1fr 1fr;gap:14px;margin-top:16px
+    }
+    .field{
+      background:linear-gradient(180deg,rgba(24,36,59,.96),rgba(18,27,46,.96));
+      border:1px solid rgba(255,255,255,.06);border-radius:22px;padding:14px 16px;box-shadow:var(--shadow)
+    }
+    .field label{display:block;font-size:13px;color:var(--muted);margin-bottom:8px}
+    .field input,.field select{
+      width:100%;padding:14px;border-radius:16px;border:1px solid rgba(255,255,255,.08);
+      background:#0e1627;color:var(--text);font-size:15px;outline:none
+    }
+    .panel{
+      margin-top:16px;background:linear-gradient(180deg,rgba(24,36,59,.96),rgba(18,27,46,.96));
+      border:1px solid rgba(255,255,255,.06);border-radius:28px;padding:18px;box-shadow:var(--shadow)
+    }
+    .panelTop{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+    .btn{
+      border:0;border-radius:14px;padding:11px 15px;font-weight:800;cursor:pointer
+    }
+    .btn-soft{background:#0e1627;color:var(--text);border:1px solid rgba(255,255,255,.06)}
+    .btn-red{background:linear-gradient(135deg,#d64040,#ff5d5d);color:#fff}
+    .tableWrap{overflow:auto;border:1px solid rgba(255,255,255,.06);border-radius:20px}
+    table{width:100%;border-collapse:collapse;min-width:1100px}
+    th,td{padding:13px 12px;border-bottom:1px solid rgba(255,255,255,.05);text-align:right}
+    th{
+      position:sticky;top:0;background:#10192c;color:var(--muted);font-size:13px;z-index:1
+    }
+    tr:hover td{background:rgba(255,255,255,.02)}
+    .badge{
+      display:inline-block;padding:7px 10px;border-radius:999px;font-size:12px;font-weight:800
+    }
+    .ok{background:rgba(24,181,106,.16);color:#8ff0b8}
+    .no{background:rgba(255,93,93,.14);color:#ff9c9c}
+    .nameVoted{color:#8ff0b8;font-weight:800}
+    .rowVoted td{background:rgba(24,181,106,.06)}
+    .rowNotVoted td{background:rgba(255,93,93,.04)}
+    tr.rowVoted:hover td{background:rgba(24,181,106,.12)}
+    tr.rowNotVoted:hover td{background:rgba(255,93,93,.10)}
+    .btn-green{background:linear-gradient(135deg,#0f8f52,#18b56a);color:#fff}
+    .btn-orange{background:linear-gradient(135deg,#a35a00,#ff9d2f);color:#fff}
+    .pager{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px}
+    .pagerInfo{color:var(--muted)}
+    .toolbar{display:flex;gap:8px;flex-wrap:wrap}
+    @media (max-width:1300px){
+      .controls{grid-template-columns:1fr 1fr 1fr}
+      .stats{grid-template-columns:repeat(2,1fr)}
+    }
+    @media (max-width:760px){
+      .controls,.stats{grid-template-columns:1fr}
+      .top{padding:16px}
+    }
+  
+    .loginOverlay{
+      position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+      background:linear-gradient(180deg,rgba(9,16,28,.96),rgba(11,18,32,.98));z-index:1000;padding:20px;
+    }
+    .loginCard{
+      width:min(460px,100%);background:linear-gradient(180deg,rgba(24,36,59,.98),rgba(18,27,46,.98));
+      border:1px solid rgba(255,255,255,.08);border-radius:28px;padding:24px;box-shadow:var(--shadow)
+    }
+    .loginTitle{margin:0 0 8px;font-size:28px}
+    .loginMuted{color:var(--muted);font-size:14px;line-height:1.8}
+    .loginStack{display:grid;gap:14px;margin-top:18px}
+    .loginError{display:none;background:rgba(255,93,93,.12);color:#ff9c9c;border:1px solid rgba(255,93,93,.24);padding:12px 14px;border-radius:14px;margin-top:14px}
+    .loginHint{margin-top:12px;color:var(--muted);font-size:13px}
+    .topActions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+    .userBadge{display:inline-flex;align-items:center;gap:8px;padding:10px 12px;border-radius:14px;background:#0e1627;border:1px solid rgba(255,255,255,.06);color:var(--muted);font-size:13px}
+    .hiddenApp{display:none}
+
+  </style>
+</head>
+<body>
+  <div class="loginOverlay" id="loginOverlay">
+    <div class="loginCard">
+      <h2 class="loginTitle">تسجيل الدخول</h2>
+      <div class="loginMuted">أدخل اسم المستخدم وكلمة المرور للدخول إلى صفحة إدارة الأسماء والمصوّتين.</div>
+      <div class="loginStack">
+        <div class="field">
+          <label>اسم المستخدم</label>
+          <input id="loginUsername" type="text" placeholder="اسم المستخدم" />
+        </div>
+        <div class="field">
+          <label>كلمة المرور</label>
+          <input id="loginPassword" type="password" placeholder="أدخل كلمة المرور" />
+        </div>
+        <button class="btn btn-red" id="loginBtn" type="button">دخول</button>
+      </div>
+      <div class="loginError" id="loginError">اسم المستخدم أو كلمة المرور غير صحيحة.</div>
+    </div>
+  </div>
+
+  <div class="wrap hiddenApp" id="appWrap">
+    <div class="top">
+      <div class="brand">
+        <img src="logo.png" alt="الشعار" onerror="this.style.display='none'">
+        <div>
+          <h1>إدارة الأسماء والمصوّتين</h1>
+          <div class="sub">بحث، فلترة، صفحات، وتعليم المصوّت بشكل واضح ومنظم</div>
+        </div>
+      </div>
+      <div class="topActions">
+        <div class="userBadge" id="currentUserBadge">المستخدم الحالي: --</div>
+        <button class="btn btn-soft" type="button" onclick="logout()">تسجيل الخروج</button>
+      </div>
+      <div class="sub" id="lastUpdated">Loading...</div>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><div class="l">إجمالي النتائج بعد التصفية</div><div class="v" id="filteredTotal">0</div></div>
+      <div class="stat"><div class="l">المصوّتون في النتائج الحالية</div><div class="v" id="filteredVoted">0</div></div>
+      <div class="stat"><div class="l">غير المصوّتين في النتائج الحالية</div><div class="v" id="filteredNotVoted">0</div></div>
+      <div class="stat"><div class="l">نسبة المشاركة في النتائج الحالية</div><div class="v" id="filteredPct">0%</div></div>
+    </div>
+
+    <div class="controls">
+      <div class="field">
+        <label>بحث بالاسم أو الرقم التسلسلي أو رمز الناخب</label>
+        <input id="searchInput" type="text" placeholder="اكتب الاسم أو الرقم..." />
+      </div>
+      <div class="field">
+        <label>المركز</label>
+        <select id="centerFilter"><option value="">جميع المراكز</option></select>
+      </div>
+      <div class="field">
+        <label>الحالة</label>
+        <select id="statusFilter">
+          <option value="">الكل</option>
+          <option value="voted">تم التصويت</option>
+          <option value="not_voted">لم يصوّت</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>الحرف الأول</label>
+        <select id="letterFilter"><option value="">الكل</option></select>
+      </div>
+      <div class="field">
+        <label>الترتيب</label>
+        <select id="sortFilter">
+          <option value="id_asc">الرقم التسلسلي تصاعدي</option>
+          <option value="id_desc">الرقم التسلسلي تنازلي</option>
+          <option value="name_asc">الاسم أ-ي</option>
+          <option value="name_desc">الاسم ي-أ</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>عدد الأسماء في الصفحة</label>
+        <select id="pageSize">
+          <option value="100">100</option>
+          <option value="200" selected>200</option>
+          <option value="300">300</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panelTop">
+        <div class="toolbar" id="exportToolbar">
+           <button class="btn btn-soft" onclick="exportRows('all')">تصدير المعروض</button>
+           <button class="btn btn-soft" onclick="exportAllExcel()">تصدير كل اللائحة لـ Excel</button>
+           <button class="btn btn-soft" onclick="exportRows('not_voted')">تصدير غير المصوّتين</button>
+           <button class="btn btn-soft" onclick="exportRows('voted')">تصدير المصوّتين</button>
+         </div>
+        <div class="sub">يتم منع التكرار بالاعتماد على رمز الناخب</div>
+      </div>
+
+      <div class="tableWrap">
+        <table>
+          <thead>
+            <tr>
+              <th>الرقم</th>
+              <th>الاسم الرباعي</th>
+              <th>المركز</th>
+              <th>رمز الناخب</th>
+              <th>الحالة</th>
+              <th>وقت التعليم</th>
+              <th>إجراء</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody"></tbody>
+        </table>
+      </div>
+
+      <div class="pager">
+        <div class="pagerInfo" id="pageInfo">--</div>
+        <div class="toolbar">
+          <button class="btn btn-soft" id="prevBtn" onclick="changePage(-1)">السابق</button>
+          <button class="btn btn-soft" id="nextBtn" onclick="changePage(1)">التالي</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+const firebaseConfig = {
+  apiKey: "AIzaSyBCXnXEaJleCVEX3UlFsUqThp2Xye-i1dA",
+  authDomain: "election-tracker-f741b.firebaseapp.com",
+  projectId: "election-tracker-f741b",
+  storageBucket: "election-tracker-f741b.firebasestorage.app",
+  messagingSenderId: "39810442927",
+  appId: "1:39810442927:web:d97806172bc736b038965a",
+  measurementId: "G-5YQ6Q9W15W"
+};
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+const enFmt = new Intl.NumberFormat('en-US');
+const USERS_COLLECTION = 'users';
+
+let voters = [];
+let filtered = [];
+let currentPage = 1;
+let votersUnsubscribe = null;
+let currentUserCenter = '';
+
+function num(v){ return enFmt.format(v || 0); }
+function pct(a,b){ return b ? ((a/b)*100).toFixed(1)+'%' : '0.0%'; }
+function parseDate(v){
+  if (!v) return null;
+  if (typeof v.toDate === 'function') return v.toDate();
+  if (v.seconds) return new Date(v.seconds * 1000);
+  const d = new Date(v);
+  return isNaN(d) ? null : d;
+}
+function firstLetter(name){ return (name || '').trim().charAt(0); }
+function formatDateTimeEn(d){
+  return new Intl.DateTimeFormat('en-GB',{
+    year:'numeric',month:'2-digit',day:'2-digit',
+    hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false
+  }).format(d);
+}
+function dedupe(list){
+  const map = new Map();
+  for (const item of list){
+    const key = String(item.voter_code || '');
+    if (!key) continue;
+    if (!map.has(key)) { map.set(key,item); continue; }
+    const prev = map.get(key);
+    const prevScore = (prev.voted ? 1 : 0) + (prev.voted_at ? prev.voted_at.getTime()/1e13 : 0);
+    const currScore = (item.voted ? 1 : 0) + (item.voted_at ? item.voted_at.getTime()/1e13 : 0);
+    if (currScore >= prevScore) map.set(key,item);
+  }
+  return Array.from(map.values());
+}
+
+function setCurrentUser(username){
+  const badge = document.getElementById('currentUserBadge');
+  if (badge) badge.textContent = 'المستخدم الحالي: ' + username;
+}
+function showApp(username){
+  document.getElementById('loginOverlay').style.display = 'none';
+  document.getElementById('appWrap').classList.remove('hiddenApp');
+  setCurrentUser(username);
+
+  const centerFilter = document.getElementById('centerFilter');
+  const exportToolbar = document.getElementById('exportToolbar');
+
+  if (currentUserCenter === 'ALL') {
+    centerFilter.disabled = false;
+    centerFilter.value = '';
+    if (exportToolbar) exportToolbar.style.display = 'flex';
+  } else {
+    centerFilter.disabled = true;
+    centerFilter.innerHTML = `<option value="${escapeHtml(currentUserCenter)}">${escapeHtml(currentUserCenter)}</option>`;
+    centerFilter.value = currentUserCenter;
+    if (exportToolbar) exportToolbar.style.display = 'none';
+  }
+
+  startRealtime();
+}
+async function login(){
+  const username = document.getElementById('loginUsername').value.trim();
+  const password = document.getElementById('loginPassword').value;
+  const err = document.getElementById('loginError');
+  const btn = document.getElementById('loginBtn');
+
+  if (!username || !password){
+    err.textContent = 'يرجى إدخال اسم المستخدم وكلمة المرور.';
+    err.style.display = 'block';
+    return;
+  }
+
+  try{
+    btn.disabled = true;
+    btn.textContent = 'جاري التحقق...';
+    const snap = await db.collection(USERS_COLLECTION).where('username','==',username).limit(1).get();
+
+    if (snap.empty){
+      err.textContent = 'اسم المستخدم أو كلمة المرور غير صحيحة.';
+      err.style.display = 'block';
+      return;
+    }
+
+    const user = snap.docs[0].data();
+
+if (String(user.password ?? '') !== password){
+  err.textContent = 'اسم المستخدم أو كلمة المرور غير صحيحة.';
+  err.style.display = 'block';
+  return;
+}
+
+currentUserCenter = String(user.center || '').trim();
+
+if (!currentUserCenter){
+  err.textContent = 'لا يوجد مركز محدد لهذا المستخدم.';
+  err.style.display = 'block';
+  return;
+}
+
+err.style.display = 'none';
+showApp(username);
+  }catch(e){
+    console.error(e);
+    err.textContent = 'تعذر تسجيل الدخول. تأكد من وجود مجموعة users في Firestore ومن أن المشروع يعمل بشكل طبيعي.';
+    err.style.display = 'block';
+  }finally{
+    btn.disabled = false;
+    btn.textContent = 'دخول';
+  }
+}
+function logout(){
+  if (typeof votersUnsubscribe === 'function') {
+    votersUnsubscribe();
+    votersUnsubscribe = null;
+  }
+  location.reload();
+}
+
+function syncSnapshot(snap){
+  const raw = snap.docs.map(d => ({
+    docId:d.id,
+    ...d.data(),
+    id:Number(d.data().id)||0,
+    name:String(d.data().name || ''),
+    election_center:String(d.data().election_center || ''),
+    voter_code:String(d.data().voter_code || ''),
+    voted:!!d.data().voted,
+    voted_at:parseDate(d.data().voted_at)
+  }));
+  voters = dedupe(raw);
+  fillFilters();
+  applyFilters();
+  document.getElementById('lastUpdated').textContent = 'Last update: ' + formatDateTimeEn(new Date());
+}
+
+function startRealtime(){
+  if (typeof votersUnsubscribe === 'function') {
+    votersUnsubscribe();
+    votersUnsubscribe = null;
+  }
+
+  let ref = db.collection('voters');
+
+  if (currentUserCenter && currentUserCenter !== 'ALL') {
+    ref = ref.where('election_center', '==', currentUserCenter);
+  }
+
+  document.getElementById('lastUpdated').textContent = 'Connecting live...';
+
+  votersUnsubscribe = ref.onSnapshot(
+    snap => {
+      syncSnapshot(snap);
+    },
+    err => {
+      console.error(err);
+      document.getElementById('lastUpdated').textContent = 'Live update error';
+    }
+  );
+}
+function fillFilters(){
+  const centers = Array.from(new Set(voters.map(v => v.election_center).filter(Boolean))).sort((a,b)=>a.localeCompare(b,'ar'));
+  const letters = Array.from(new Set(voters.map(v => firstLetter(v.name)).filter(Boolean))).sort((a,b)=>a.localeCompare(b,'ar'));
+
+  const centerFilter = document.getElementById('centerFilter');
+
+  if (currentUserCenter === 'ALL') {
+    centerFilter.innerHTML =
+      '<option value="">جميع المراكز</option>' + centers.map(c=>`<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+  } else {
+    centerFilter.innerHTML =
+      `<option value="${escapeHtml(currentUserCenter)}">${escapeHtml(currentUserCenter)}</option>`;
+    centerFilter.value = currentUserCenter;
+  }
+
+  document.getElementById('letterFilter').innerHTML =
+    '<option value="">الكل</option>' + letters.map(l=>`<option value="${escapeHtml(l)}">${escapeHtml(l)}</option>`).join('');
+}
+function applyFilters(){
+  const q = document.getElementById('searchInput').value.trim().toLowerCase();
+  const center = document.getElementById('centerFilter').value;
+  const status = document.getElementById('statusFilter').value;
+  const letter = document.getElementById('letterFilter').value;
+  const sort = document.getElementById('sortFilter').value;
+
+  filtered = voters.filter(v => {
+    if (center && v.election_center !== center) return false;
+    if (status === 'voted' && !v.voted) return false;
+    if (status === 'not_voted' && v.voted) return false;
+    if (letter && firstLetter(v.name) !== letter) return false;
+    if (q){
+      const hit = v.name.toLowerCase().includes(q) || String(v.id).includes(q) || String(v.voter_code).includes(q);
+      if (!hit) return false;
+    }
+    return true;
+  });
+
+  filtered.sort((a,b) => {
+    switch(sort){
+      case 'id_desc': return b.id-a.id;
+      case 'name_asc': return a.name.localeCompare(b.name,'ar');
+      case 'name_desc': return b.name.localeCompare(a.name,'ar');
+      default: return a.id-b.id;
+    }
+  });
+
+  currentPage = 1;
+  renderStats();
+  renderTable();
+}
+function renderStats(){
+  const total = filtered.length;
+  const voted = filtered.filter(v=>v.voted).length;
+  const notVoted = total - voted;
+
+  document.getElementById('filteredTotal').textContent = num(total);
+  document.getElementById('filteredVoted').textContent = num(voted);
+  document.getElementById('filteredNotVoted').textContent = num(notVoted);
+  document.getElementById('filteredPct').textContent = pct(voted,total);
+}
+function getPageSize(){ return Number(document.getElementById('pageSize').value) || 200; }
+function renderTable(){
+  const pageSize = getPageSize();
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  if (currentPage < 1) currentPage = 1;
+  if (currentPage > totalPages) currentPage = totalPages;
+
+  const start = (currentPage - 1) * pageSize;
+  const pageRows = filtered.slice(start, start + pageSize);
+
+  const body = document.getElementById('tableBody');
+  body.innerHTML = pageRows.map(v => `
+    <tr class="${v.voted ? 'rowVoted' : 'rowNotVoted'}">
+      <td>${num(v.id)}</td>
+      <td class="${v.voted ? 'nameVoted' : ''}">${escapeHtml(v.name)}</td>
+      <td>${escapeHtml(v.election_center)}</td>
+      <td>${escapeHtml(v.voter_code)}</td>
+      <td>${v.voted ? '<span class="badge ok">تم التصويت</span>' : '<span class="badge no">لم يصوّت</span>'}</td>
+      <td>${v.voted_at ? formatDateTimeEn(v.voted_at) : '-'}</td>
+      <td>${v.voted
+  ? `<button class="btn btn-orange" onclick="unmarkVoted('${escapeJs(v.docId)}', this)">إلغاء التعليم</button>`
+  : `<button class="btn btn-green" onclick="markVoted('${escapeJs(v.docId)}', this)">تعليم كمصوّت</button>`}
+</td>
+    </tr>
+  `).join('') || '<tr><td colspan="7" class="sub">لا توجد نتائج مطابقة.</td></tr>';
+
+  document.getElementById('pageInfo').textContent =
+    `Page ${currentPage} of ${totalPages} — Showing ${pageRows.length} of ${filtered.length}`;
+
+  document.getElementById('prevBtn').disabled = currentPage <= 1;
+  document.getElementById('nextBtn').disabled = currentPage >= totalPages;
+}
+function changePage(step){
+  currentPage += step;
+  renderTable();
+}
+async function markVoted(docId, btnEl){
+  if (btnEl) {
+    btnEl.disabled = true;
+    btnEl.textContent = 'جاري التعليم...';
+  }
+
+  try{
+    const ref = db.collection('voters').doc(String(docId));
+
+    await db.runTransaction(async (transaction) => {
+      const snap = await transaction.get(ref);
+      if (!snap.exists) throw new Error('السجل غير موجود');
+
+      const data = snap.data() || {};
+      if (data.voted === true) return;
+
+      transaction.update(ref, {
+        voted: true,
+        voted_at: new Date()
+      });
+    });
+  }catch(err){
+    console.error(err);
+    alert('صار خطأ أثناء تحديث حالة التصويت');
+    if (btnEl) {
+      btnEl.disabled = false;
+      btnEl.textContent = 'تعليم كمصوّت';
+    }
+  }
+}
+async function unmarkVoted(docId, btnEl){
+  const confirmed = confirm('هل أنت متأكد من إلغاء التصويت لهذا الاسم؟');
+  if (!confirmed) return;
+
+  if (btnEl) {
+    btnEl.disabled = true;
+    btnEl.textContent = 'جاري الإلغاء...';
+  }
+
+  try{
+    const ref = db.collection('voters').doc(String(docId));
+
+    await db.runTransaction(async (transaction) => {
+      const snap = await transaction.get(ref);
+      if (!snap.exists) throw new Error('السجل غير موجود');
+
+      const data = snap.data() || {};
+      if (data.voted !== true) return;
+
+      transaction.update(ref, {
+        voted: false,
+        voted_at: null
+      });
+    });
+  }catch(err){
+    console.error(err);
+    alert('صار خطأ أثناء إلغاء حالة التصويت');
+    if (btnEl) {
+      btnEl.disabled = false;
+      btnEl.textContent = 'إلغاء التصويت';
+    }
+  }
+}
+function buildExportCsv(rows, arabicHeaders=false){
+  const headers = arabicHeaders
+    ? ['الاسم','رقم الناخب','المركز','الحالة','وقت التعليم']
+    : ['id','election_center','voter_code','name','status','voted_at'];
+  const csv = [headers.join(',')];
+  for (const v of rows){
+    csv.push(arabicHeaders ? [
+      csvCell(v.name),
+      csvCell(v.voter_code),
+      csvCell(v.election_center),
+      csvCell(v.voted ? 'صوّت' : 'لم يصوّت'),
+      csvCell(v.voted_at ? formatDateTimeEn(v.voted_at) : '')
+    ].join(',') : [
+      csvCell(v.id),
+      csvCell(v.election_center),
+      csvCell(v.voter_code),
+      csvCell(v.name),
+      csvCell(v.voted ? 'voted' : 'not_voted'),
+      csvCell(v.voted_at ? formatDateTimeEn(v.voted_at) : '')
+    ].join(','));
+  }
+  return csv.join('\n');
+}
+function downloadCsv(filename, csvContent){
+  const blob = new Blob(["\uFEFF" + csvContent], {type:'text/csv;charset=utf-8;'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+function exportRows(kind){
+  let rows = [...filtered];
+  if (kind === 'voted') rows = rows.filter(v=>v.voted);
+  if (kind === 'not_voted') rows = rows.filter(v=>!v.voted);
+  const csv = buildExportCsv(rows, false);
+  downloadCsv(`voters-${kind}-${new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')}.csv`, csv);
+}
+function exportAllExcel(){
+  const rows = [...voters].sort((a,b)=>a.id-b.id);
+  const csv = buildExportCsv(rows, true);
+  downloadCsv(`full-voters-list-${new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')}.csv`, csv);
+}
+function csvCell(v){ return '"' + String(v ?? '').replace(/"/g,'""') + '"'; }
+function escapeHtml(s){
+  return String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+}
+function escapeJs(s){
+  return String(s ?? '').replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+}
+
+['searchInput','centerFilter','statusFilter','letterFilter','sortFilter','pageSize'].forEach(id => {
+  const el = document.getElementById(id);
+  const evt = id === 'searchInput' ? 'input' : 'change';
+  el.addEventListener(evt, applyFilters);
+});
+
+document.getElementById('loginBtn').addEventListener('click', login);
+document.getElementById('loginPassword').addEventListener('keydown', e => { if (e.key === 'Enter') login(); });
+document.getElementById('loginUsername').addEventListener('keydown', e => { if (e.key === 'Enter') login(); });
+</script>
+</body>
+</html>
