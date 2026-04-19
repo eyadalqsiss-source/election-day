@@ -107,7 +107,108 @@
     .topActions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}
     .userBadge{display:inline-flex;align-items:center;gap:8px;padding:10px 12px;border-radius:14px;background:#0e1627;border:1px solid rgba(255,255,255,.06);color:var(--muted);font-size:13px}
     .hiddenApp{display:none}
+.cardsWrap{
+  display:none;
+  gap:14px;
+}
 
+.voterCard{
+  background:linear-gradient(180deg,rgba(24,36,59,.96),rgba(18,27,46,.96));
+  border:1px solid rgba(255,255,255,.06);
+  border-radius:22px;
+  padding:16px;
+  box-shadow:var(--shadow);
+}
+
+.voterCard.votedCard{
+  border-color: rgba(24,181,106,.35);
+  background:linear-gradient(180deg,rgba(18,50,36,.95),rgba(18,27,46,.96));
+}
+
+.voterCard.notVotedCard{
+  border-color: rgba(255,93,93,.20);
+}
+
+.cardTop{
+  display:flex;
+  justify-content:space-between;
+  align-items:flex-start;
+  gap:10px;
+  margin-bottom:12px;
+}
+
+.cardName{
+  font-size:18px;
+  font-weight:800;
+  line-height:1.5;
+}
+
+.cardId{
+  color:var(--muted);
+  font-size:13px;
+}
+
+.cardGrid{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:10px;
+  margin-bottom:14px;
+}
+
+.cardItem{
+  background:#0e1627;
+  border:1px solid rgba(255,255,255,.05);
+  border-radius:14px;
+  padding:10px 12px;
+}
+
+.cardLabel{
+  color:var(--muted);
+  font-size:12px;
+  margin-bottom:6px;
+}
+
+.cardValue{
+  font-size:14px;
+  font-weight:700;
+  word-break:break-word;
+}
+
+.cardActions{
+  display:flex;
+  gap:8px;
+}
+
+.cardActions .btn{
+  width:100%;
+}
+
+@media (max-width: 768px){
+  .tableWrap{
+    display:none;
+  }
+
+  .cardsWrap{
+    display:grid;
+  }
+
+  .pager{
+    margin-top:16px;
+  }
+
+  .cardGrid{
+    grid-template-columns:1fr;
+  }
+
+  .cardName{
+    font-size:17px;
+  }
+
+  .btn{
+    padding:14px 16px;
+    font-size:16px;
+  }
+}
   </style>
 </head>
 <body>
@@ -220,6 +321,7 @@
           <tbody id="tableBody"></tbody>
         </table>
       </div>
+   <div id="cardsWrap" class="cardsWrap"></div>
 
       <div class="pager">
         <div class="pagerInfo" id="pageInfo">--</div>
@@ -456,7 +558,8 @@ function applyFilters(){
   currentPage = 1;
   renderStats();
   renderTable();
-}
+  renderCards();
+  }
 function renderStats(){
   const total = filtered.length;
   const voted = filtered.filter(v=>v.voted).length;
@@ -499,9 +602,61 @@ function renderTable(){
   document.getElementById('prevBtn').disabled = currentPage <= 1;
   document.getElementById('nextBtn').disabled = currentPage >= totalPages;
 }
+
+function renderCards(){
+  const pageSize = getPageSize();
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  if (currentPage < 1) currentPage = 1;
+  if (currentPage > totalPages) currentPage = totalPages;
+
+  const start = (currentPage - 1) * pageSize;
+  const pageRows = filtered.slice(start, start + pageSize);
+
+  const cardsWrap = document.getElementById('cardsWrap');
+
+  cardsWrap.innerHTML = pageRows.map(v => `
+    <div class="voterCard ${v.voted ? 'votedCard' : 'notVotedCard'}">
+      <div class="cardTop">
+        <div>
+          <div class="cardName">${escapeHtml(v.name)}</div>
+          <div class="cardId">الرقم: ${num(v.id)}</div>
+        </div>
+        <div>
+          ${v.voted
+            ? '<span class="badge ok">تم التصويت</span>'
+            : '<span class="badge no">لم يصوّت</span>'}
+        </div>
+      </div>
+
+      <div class="cardGrid">
+        <div class="cardItem">
+          <div class="cardLabel">المركز</div>
+          <div class="cardValue">${escapeHtml(v.election_center)}</div>
+        </div>
+
+        <div class="cardItem">
+          <div class="cardLabel">رمز الناخب</div>
+          <div class="cardValue">${escapeHtml(v.voter_code)}</div>
+        </div>
+
+        <div class="cardItem">
+          <div class="cardLabel">وقت التعليم</div>
+          <div class="cardValue">${v.voted_at ? formatDateTimeEn(v.voted_at) : '-'}</div>
+        </div>
+      </div>
+
+      <div class="cardActions">
+        ${v.voted
+          ? `<button class="btn btn-orange" onclick="unmarkVoted('${escapeJs(v.docId)}', this)">إلغاء التعليم</button>`
+          : `<button class="btn btn-green" onclick="markVoted('${escapeJs(v.docId)}', this)">تعليم كمصوّت</button>`}
+      </div>
+    </div>
+  `).join('') || '<div class="sub">لا توجد نتائج مطابقة.</div>';
+}
 function changePage(step){
   currentPage += step;
   renderTable();
+  renderCards();
 }
 async function markVoted(docId, btnEl){
   if (btnEl) {
